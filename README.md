@@ -18,6 +18,14 @@
 
 [![Bilibili](https://img.shields.io/badge/Bilibili-项目演示-FE2C55?style=for-the-badge&logo=bilibili&logoColor=white)](https://www.bilibili.com/video/BV1EWTK6iEV4/)
 
+## 内置管理员账号与密码
+
+| 角色 | 登录账号 | 初始密码 |
+| --- | --- | --- |
+| 系统管理员 | `admin` | `admin` |
+
+本机预览、Docker Compose 和手动部署首次建库时都只创建这一个账号。**首次登录后，请在「个人信息」中修改密码。** 重启或升级不会重置已修改的密码。
+
 ## 项目协作与版本管理
 
 ### 项目空间
@@ -64,9 +72,9 @@ npm --prefix frontend run build
 | Windows PowerShell | `.\.venv\Scripts\python.exe -B backend\preview.py` |
 | Linux / macOS | `.venv/bin/python -B backend/preview.py` |
 
-打开 `http://127.0.0.1:5180/`，默认管理员账号为 `admin`，密码为 `admin`。**首次登录后请在「个人信息」中修改密码。**
+打开 `http://127.0.0.1:5180/`，使用上方的内置管理员账号登录。预览仅监听本机，SQLite 数据库和上传文件保存在 `backend/instance/preview/`。
 
-预览仅监听本机，使用独立的 SQLite 数据库。首次启动时项目空间为空，图中内容仅作演示。数据保存在 `backend/instance/preview/`，重启后项目、文件和已修改的密码都会保留。
+首次启动时项目空间为空。截图中的张三、李四和示例项目仅用于展示，系统不会自动创建这些数据。
 
 ## 开发与部署
 
@@ -85,7 +93,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-服务启动后，在服务器上打开 `http://localhost/`。新库使用 `admin` / `admin` 登录，向团队开放前请先修改密码。更新时请保留 `.env` 文件和 `mysql_data`、`uploads_data` 两个数据卷。
+服务启动后，在服务器上打开 `http://localhost/`。向团队开放前，请先登录并修改管理员初始密码。更新时请保留 `.env` 文件和 `mysql_data`、`uploads_data` 两个数据卷。
 
 ### 手动部署
 
