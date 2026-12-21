@@ -1,6 +1,6 @@
-import { createContext, useContext, useState, useEffect } from 'react'
-
-const ThemeContext = createContext()
+import { useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { ThemeContext } from './useTheme.js'
 
 export function ThemeProvider({ children }) {
   const [dark, setDark] = useState(() => {
@@ -9,22 +9,38 @@ export function ThemeProvider({ children }) {
     return window.matchMedia('(prefers-color-scheme: dark)').matches
   })
 
-  useEffect(() => {
-    const root = document.documentElement
-    if (dark) root.classList.add('dark')
-    else root.classList.remove('dark')
+  const reveal = useRef(null)
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
 
-  const toggle = () => {
-    const scan = document.createElement('div')
-    scan.className = 'theme-scan-line'
-    scan.style.setProperty('--scan-color', dark ? '#3B82F6' : '#60A5FA')
-    document.body.appendChild(scan)
-    setTimeout(() => {
-      setDark(prev => !prev)
-      setTimeout(() => scan.remove(), 2000)
-    }, 1200)
+  const toggle = event => {
+    const change = () => setDark(previous => !previous)
+    reveal.current?.skipTransition()
+    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      change()
+      return
+    }
+
+    // Keyboard clicks have no pointer coordinates. Start at the button's center.
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = event.detail ? event.clientX : rect.left + rect.width / 2
+    const y = event.detail ? event.clientY : rect.top + rect.height / 2
+    const radius = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)))
+    const root = document.documentElement
+    root.style.setProperty('--theme-origin', `${x}px ${y}px`)
+    root.style.setProperty('--theme-radius', `${radius}px`)
+    root.classList.add('theme-reveal')
+    const transition = document.startViewTransition(() => flushSync(change))
+    reveal.current = transition
+    Promise.allSettled([transition.ready, transition.finished]).then(() => {
+      if (transition !== reveal.current) return
+      reveal.current = null
+      root.classList.remove('theme-reveal')
+      root.style.removeProperty('--theme-origin')
+      root.style.removeProperty('--theme-radius')
+    })
   }
 
   return (
@@ -32,8 +48,4 @@ export function ThemeProvider({ children }) {
       {children}
     </ThemeContext.Provider>
   )
-}
-
-export function useTheme() {
-  return useContext(ThemeContext)
 }

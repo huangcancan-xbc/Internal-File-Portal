@@ -8,9 +8,9 @@ export default function Pagination({ page, pages, total, loading, onPageChange, 
   }
 
   return (
-    <div className="px-5 py-3 border-t border-[var(--color-border)] flex items-center justify-between text-sm text-[var(--color-text-subtle)]">
+    <div className="px-4 py-3 border-t border-[var(--color-border)] flex flex-wrap gap-2 items-center justify-between text-sm text-[var(--color-text-subtle)]">
       <span><span>{totalLabel || `共 ${total} 条`}</span>{loading && <span> · 加载中...</span>}</span>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button onClick={() => onPageChange(page - 1)} disabled={page <= 1}
           className="px-3 py-1 rounded border border-[var(--color-border)] hover:bg-[var(--color-primary-light)] text-xs cursor-pointer disabled:opacity-40">
           上一页

@@ -1,21 +1,19 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import AdminLayout from './components/AdminLayout.jsx'
+import { useResource } from './api/useResource.js'
+import Projects from './pages/Projects.jsx'
 import Login from './pages/Login.jsx'
 import { logout as apiLogout } from './api/index.js'
 
 // Admin pages
 import Dashboard from './pages/admin/Dashboard.jsx'
 import UserManagement from './pages/admin/UserManagement.jsx'
-import FileManagement from './pages/admin/FileManagement.jsx'
 import AuditLog from './pages/admin/AuditLog.jsx'
 import SystemConfig from './pages/admin/SystemConfig.jsx'
 
-// User pages
-import UserFiles from './pages/user/UserFiles.jsx'
-import PublicFiles from './pages/user/PublicFiles.jsx'
-
 // Shared pages
+import FileBrowser from './pages/FileBrowser.jsx'
 import RecycleBin from './pages/RecycleBin.jsx'
 import Profile from './pages/Profile.jsx'
 
@@ -57,58 +55,43 @@ export default function App() {
     )
   }
 
-  const isAdmin = auth.role === 'admin'
-
-  return (
-    <AdminLayout user={auth} onLogout={handleLogout} onUpdate={setAuth} isAdmin={isAdmin}>
-      <PageRoutes key={auth.id || auth.account} isAdmin={isAdmin} user={auth} onUpdate={setAuth} />
-    </AdminLayout>
-  )
+  return <Workspace key={auth.id} user={auth} onUpdate={handleLogin} onLogout={handleLogout} />
 }
 
-/**
- * Inner component that handles route switching.
- * Uses useLocation().pathname as a key on each page element
- * to guarantee React unmounts/remounts on every navigation.
- */
-function PageRoutes({ isAdmin, user, onUpdate }) {
+function Workspace({ user, onUpdate, onLogout }) {
+  const isAdmin = user.role === 'admin'
   const location = useLocation()
-  const key = location.pathname
+  const projects = useResource('/projects', location.pathname)
+  const { refresh } = projects
+  const pending = projects.data?.reduce((count, p) =>
+    count + (p.reviewer_id === user.id ? p.pending_count : 0), 0) || 0
 
-  if (isAdmin) {
-    switch (location.pathname) {
-      case '/dashboard':
-        return <Dashboard key={key} />
-      case '/users':
-        return <UserManagement key={key} />
-      case '/files':
-        return <FileManagement key={key} />
-      case '/recycle-bin':
-        return <RecycleBin key={key} />
-      case '/audit':
-        return <AuditLog key={key} />
-      case '/config':
-        return <SystemConfig key={key} />
-      case '/profile':
-        return <Profile key={key} user={user} onUpdate={onUpdate} />
-      case '/':
-        return <Navigate to="/dashboard" replace />
-      default:
-        return <Navigate to="/dashboard" replace />
-    }
-  }
+  useEffect(() => {
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [refresh])
 
-  // Regular user routes
-  switch (location.pathname) {
-    case '/my-files':
-      return <UserFiles key={key} />
-    case '/public-files':
-      return <PublicFiles key={key} />
-    case '/profile':
-      return <Profile key={key} user={user} onUpdate={onUpdate} />
-    case '/':
-      return <Navigate to="/my-files" replace />
-    default:
-      return <Navigate to="/my-files" replace />
-  }
+  return (
+    <AdminLayout user={user} onLogout={onLogout} isAdmin={isAdmin}
+      projects={projects.data} pending={pending}>
+      <Routes key={location.pathname}>
+        <Route path="/projects" element={<Projects user={user} projects={projects} />} />
+        <Route path="/projects/:projectId" element={<Projects user={user} projects={projects} />} />
+        <Route path="/reviews" element={<Projects user={user} projects={projects} inbox />} />
+        <Route path="/profile" element={<Profile user={user} onUpdate={onUpdate} />} />
+        {isAdmin ? <>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/users" element={<UserManagement me={user} />} />
+          <Route path="/files" element={<FileBrowser admin />} />
+          <Route path="/recycle-bin" element={<RecycleBin />} />
+          <Route path="/audit" element={<AuditLog />} />
+          <Route path="/config" element={<SystemConfig />} />
+        </> : <>
+          <Route path="/my-files" element={<FileBrowser scope="private" />} />
+          <Route path="/public-files" element={<FileBrowser />} />
+        </>}
+        <Route path="*" element={<Navigate to="/projects" replace />} />
+      </Routes>
+    </AdminLayout>
+  )
 }

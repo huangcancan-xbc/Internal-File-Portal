@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from flask import current_app
 from models import db, fmt_utc
 
 
@@ -27,6 +28,15 @@ class SystemConfig(db.Model):
     def get_value(key, default=None):
         cfg = SystemConfig.query.filter_by(key=key).first()
         return cfg.value if cfg else default
+
+    @staticmethod
+    def positive_int(key):
+        default = current_app.config[key]
+        try:
+            value = int(SystemConfig.get_value(key, default))
+        except (ValueError, TypeError):
+            return default
+        return value if value > 0 else default
 
     @staticmethod
     def set_value(key, value, description=None, user_id=None, commit=True):

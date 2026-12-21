@@ -1,27 +1,11 @@
-import { useState, useEffect, useRef, useCallback, useId } from 'react'
-import { Search, Download, X, ChevronDown, Check, Loader2, Filter } from 'lucide-react'
-import { getAuditLogs, getAuditLogOptions } from '../../api/index.js'
+import { useState, useCallback } from 'react'
+import { Search, Download, X, Loader2 } from 'lucide-react'
+import { dateRange } from '../../utils/dateRange.js'
+import { getAuditLogs, getCopyAudits } from '../../api/index.js'
 import Pagination from '../../components/Pagination.jsx'
-import { DateRangeFilter } from '../../components/FilterDropdown.jsx'
-
-// ── Constants ──
-
-const ACTION_LABEL = {
-  login: '登录', logout: '登出', upload: '上传文件', download: '下载文件',
-  preview: '预览文件', delete: '删除文件', restore: '恢复文件',
-  permanent_delete: '永久删除', empty_recycle_bin: '清空回收站',
-  rename: '重命名文件', move: '移动文件',
-  copy: '拷贝文件',
-  create_user: '创建用户', update_user: '编辑用户',
-  delete_user: '禁用用户', set_permissions: '权限变更', reset_password: '密码重置',
-  create_directory: '创建目录', delete_directory: '删除目录', rename_directory: '重命名目录',
-  change_password: '修改密码', update_profile: '编辑个人信息',
-}
-
-const MODULE_LABEL = {
-  auth: '登录认证', user: '用户管理', file: '文件管理',
-  copy: '文件拷贝', config: '系统配置', system: '系统',
-}
+import FilterDropdown, { DateRangeFilter } from '../../components/FilterDropdown.jsx'
+import { useResource } from '../../api/useResource.js'
+import { ACTION_LABEL, MODULE_LABEL } from '../../utils/auditLabels.js'
 
 const ACTION_COLORS = {
   login: 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
@@ -69,140 +53,19 @@ function fmtTime(iso) {
   return new Date(iso).toLocaleString('zh-CN', { hour12: false })
 }
 
-// ── FilterDropdown ──
-
-function FilterDropdown({ label, options, value, onChange, formatOption, customContent, icon: Icon = Filter }) {
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const wrapperRef = useRef(null)
-  const popupRef = useRef(null)
-  const btnRef = useRef(null)
-  const searchRef = useRef(null)
-  const uid = useId()
-
-  useEffect(() => {
-    if (!open) return
-    const handler = e => {
-      const t = e.target
-      if (wrapperRef.current?.contains(t) || popupRef.current?.contains(t)) return
-      setOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
-
-  useEffect(() => {
-    if (open) setTimeout(() => searchRef.current?.focus(), 0)
-    else setSearch('')
-  }, [open])
-
-  const filtered = search && options
-    ? options.filter(o => {
-        const text = (formatOption ? formatOption(o) : o).toLowerCase()
-        return text.includes(search.toLowerCase())
-      })
-    : (options || [])
-
-  const btnRect = btnRef.current?.getBoundingClientRect()
-  const popupW = customContent ? 260 : Math.max(btnRect?.width + 60 || 200, 200)
-  const style = btnRect ? {
-    position: 'fixed',
-    top: btnRect.bottom + 8,
-    right: Math.max(8, window.innerWidth - btnRect.right),
-    width: popupW,
-    zIndex: 50,
-  } : {}
-
-  const isActive = !!value
-
-  return (
-    <div ref={wrapperRef} className="relative inline-flex items-center">
-      <div
-        ref={btnRef}
-        role="button"
-        tabIndex={0}
-        onClick={() => setOpen(!open)}
-        className="group flex items-center gap-1.5 cursor-pointer select-none transition-colors"
-      >
-        <span className={`text-xs font-medium uppercase tracking-wider transition-colors ${isActive ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-subtle)] group-hover:text-[var(--color-text)]'}`}>
-          {label}
-        </span>
-        <div className={`p-1 rounded-md transition-colors ${isActive || open ? 'bg-[var(--color-primary-light)] text-[var(--color-primary)]' : 'text-[var(--color-text-muted)] group-hover:bg-[var(--color-primary-light)] group-hover:text-[var(--color-primary)]'}`}>
-          <Icon size={14} />
-        </div>
-      </div>
-
-      {open && (
-        <div ref={popupRef} style={style}
-          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl shadow-xl overflow-hidden animate-slide-in">
-          {customContent ? (
-            customContent
-          ) : (
-            <>
-              <div className="p-2 border-b border-[var(--color-border)] bg-[var(--color-bg)]/50">
-                <div className="relative">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-subtle)]" />
-                  <input
-                    ref={searchRef}
-                    type="text"
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    placeholder="搜索..."
-                    className="w-full pl-8 pr-3 py-1.5 text-sm bg-[var(--color-bg)] border border-[var(--color-border)] rounded-lg text-[var(--color-text)] placeholder-[var(--color-text-subtle)] focus:outline-none focus:border-[var(--color-primary)] transition-colors"
-                    onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}
-                  />
-                </div>
-              </div>
-              <ul role="listbox" className="max-h-[240px] overflow-y-auto py-1.5 font-normal normal-case">
-                <li
-                  role="option"
-                  aria-selected={!value}
-                  onClick={() => { onChange(''); setOpen(false) }}
-                  className="px-4 py-2.5 text-sm cursor-pointer hover:bg-[var(--color-primary-light)] text-[var(--color-text-subtle)] transition-colors"
-                >
-                  全部
-                </li>
-                {filtered.map(opt => (
-                  <li
-                    key={opt}
-                    role="option"
-                    aria-selected={value === opt}
-                    onClick={() => { onChange(opt); setOpen(false) }}
-                    className={`px-4 py-2.5 text-sm cursor-pointer hover:bg-[var(--color-primary-light)] flex items-center justify-between transition-colors ${
-                      value === opt ? 'text-[var(--color-primary)] font-medium bg-[var(--color-primary-light)]/40' : 'text-[var(--color-text)]'
-                    }`}>
-                    <span className="truncate pr-4">{formatOption ? formatOption(opt) : opt}</span>
-                    {value === opt && <Check size={14} className="shrink-0 text-[var(--color-primary)]" />}
-                  </li>
-                ))}
-                {filtered.length === 0 && (
-                  <li className="px-4 py-6 text-sm text-[var(--color-text-subtle)] text-center">无匹配项</li>
-                )}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  )
+function copyLog(row) {
+  return {
+    ...row, action: 'copy', module: 'copy',
+    detail: `${row.source_filename} · ${row.source_path} → ${row.target_path}`,
+  }
 }
 
-// ── Main ──
-
 export default function AuditLog() {
-  const [logs, setLogs] = useState([])
-  const [total, setTotal] = useState(0)
-  const [pages, setPages] = useState(0)
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [module, setModule] = useState('')
   const [search, setSearch] = useState('')
   const [hideDeleted, setHideDeleted] = useState(true)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
-  const [options, setOptions] = useState({ accounts: [], usernames: [], actions: [], modules: [], ips: [] })
-
-  const fetchIdRef = useRef(0)
 
   const setFilter = useCallback((key, value) => {
     setFilters(prev => ({ ...prev, [key]: value }))
@@ -210,78 +73,56 @@ export default function AuditLog() {
   }, [])
 
   const clearFilters = useCallback(() => {
+    setSearch('')
     setFilters(EMPTY_FILTERS)
     setPage(1)
   }, [])
 
-  const hasActiveFilters = Object.values(filters).some(Boolean)
-
-  useEffect(() => {
-    getAuditLogOptions({ hide_deleted: hideDeleted ? '1' : '0' })
-      .then(setOptions)
-      .catch(() => {})
-  }, [hideDeleted])
-
-  useEffect(() => {
-    const currentId = ++fetchIdRef.current
-    setLoading(true)
-    setError('')
-
-    const params = { page, per_page: PER_PAGE }
-    if (search) params.user_account = search
-    if (module) params.module = module
-    if (filters.account) params.user_account = filters.account
-    if (filters.username) params.username = filters.username
-    if (filters.action) params.action = filters.action
-    if (filters.ip) params.ip = filters.ip
-    if (filters.startTime) params.start_date = filters.startTime
-    if (filters.endTime) params.end_date = filters.endTime
-    if (hideDeleted) params.hide_deleted = '1'
-
-    getAuditLogs(params)
-      .then(data => {
-        if (fetchIdRef.current !== currentId) return
-        setLogs(data.items || [])
-        setTotal(data.total || 0)
-        setPages(data.pages || 0)
-      })
-      .catch(err => {
-        if (fetchIdRef.current !== currentId) return
-        setError(err.message)
-      })
-      .finally(() => {
-        if (fetchIdRef.current !== currentId) return
-        setLoading(false)
-      })
-  }, [page, module, search, filters, hideDeleted])
-
-  const handleSearch = e => { e.preventDefault(); setPage(1) }
+  const hasActiveFilters = search || Object.values(filters).some(Boolean)
+  const copies = module === 'copy'
+  const optionsQuery = new URLSearchParams({ hide_deleted: Number(hideDeleted), module })
+  const { data: options = {} } = useResource(`/audit/log-options?${optionsQuery}`)
+  const range = dateRange(filters)
+  const params = {
+    user_account: filters.account || search, username: filters.username, ip: filters.ip,
+    ...(!copies && { module, action: filters.action }), ...range.params,
+    hide_deleted: Number(hideDeleted),
+  }
+  const query = new URLSearchParams({ ...params, page, per_page: PER_PAGE })
+  const { data, loading, error: loadError, refresh } = useResource(
+    range.error ? null : `/audit/${copies ? 'copy' : 'logs'}?${query}`)
+  const error = range.error || loadError
+  const { items = [], total = 0, pages = 0 } = data || {}
+  const logs = copies ? items.map(copyLog) : items
+  const handleSearch = e => { e.preventDefault(); setPage(1); refresh() }
+  const switchTab = key => {
+    setModule(key)
+    setFilter('action', '')
+  }
 
   const handleExport = async () => {
     try {
-      const params = { page: 1, per_page: 10000 }
-      if (search) params.user_account = search
-      if (module) params.module = module
-      if (filters.account) params.user_account = filters.account
-      if (filters.username) params.username = filters.username
-      if (filters.action) params.action = filters.action
-      if (filters.ip) params.ip = filters.ip
-      if (filters.startTime) params.start_date = filters.startTime
-      if (filters.endTime) params.end_date = filters.endTime
-      if (hideDeleted) params.hide_deleted = '1'
-
-      const data = await getAuditLogs(params)
+      const fetchPage = copies ? getCopyAudits : getAuditLogs
+      const data = await fetchPage({ ...params, page: 1, per_page: 200 })
       const items = data.items || []
+      for (let page = 2; page <= data.pages; page++) {
+        const next = await fetchPage({ ...params, page, per_page: 200 })
+        items.push(...next.items)
+      }
       if (items.length === 0) { alert('没有可导出的日志'); return }
 
       const header = ['登录账号', '姓名', '操作', '模块', '详情', 'IP', '时间']
-      const rows = items.map(log => [
+      const rows = (copies ? items.map(copyLog) : items).map(log => [
         log.account || '', log.username || '',
         fmt(ACTION_LABEL, log.action), fmt(MODULE_LABEL, log.module),
-        (log.detail || '').replace(/"/g, '""'),
+        log.detail || '',
         log.ip || '', fmtTime(log.created_at),
       ])
-      const csv = '﻿' + [header, ...rows].map(r => r.map(c => `"${c}"`).join(',')).join('\n')
+      const quote = value => {
+        const text = String(value).replace(/"/g, '""')
+        return '"' + (/^\s*[=+@-]/.test(text) ? "'" : '') + text + '"'
+      }
+      const csv = '\uFEFF' + [header, ...rows].map(r => r.map(quote).join(',')).join('\n')
 
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
       const url = URL.createObjectURL(blob)
@@ -297,19 +138,18 @@ export default function AuditLog() {
 
   // ── Style tokens ──
   const card = "bg-[var(--color-surface)] rounded-xl border border-[var(--color-border)] overflow-hidden"
-  const th = "text-left px-5 py-2.5 text-xs font-medium text-[var(--color-text-subtle)] uppercase tracking-wider"
-  const td = "px-5 py-2.5"
+  const td = "px-3 py-2.5"
   const inputCls = "w-full pl-10 pr-4 py-2.5 bg-[var(--color-bg)] border border-[var(--color-border)] rounded-lg text-sm text-[var(--color-text)] placeholder-[var(--color-text-subtle)] focus:outline-none focus:border-[var(--color-primary)]"
 
   return (
     <div className="space-y-6">
       {/* ── Header ── */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-[var(--color-text)]">审计日志</h1>
-          <p className="text-sm text-[var(--color-text-subtle)] mt-1">全维度操作审计，日志不可篡改</p>
+          <p className="text-sm text-[var(--color-text-subtle)] mt-1">查询并导出团队操作与文件拷贝记录</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => { setHideDeleted(!hideDeleted); setPage(1) }}
             className={`group flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-full border-2 cursor-pointer transition-all duration-200 ${
               hideDeleted
@@ -327,7 +167,7 @@ export default function AuditLog() {
             </span>
             <span>{hideDeleted ? '隐藏已删除账户' : '显示全部账户'}</span>
           </button>
-          <button onClick={handleExport}
+          <button onClick={handleExport} disabled={!!range.error}
             className="flex items-center gap-2 px-4 py-2.5 bg-[var(--color-surface)] border border-[var(--color-border)] hover:bg-[var(--color-primary-light)] text-[var(--color-text-muted)] text-sm font-medium rounded-lg cursor-pointer">
             <Download size={16} /> 导出日志
           </button>
@@ -337,7 +177,7 @@ export default function AuditLog() {
       {/* ── Tabs ── */}
       <div className="flex items-center gap-1 bg-[var(--color-surface)] rounded-lg border border-[var(--color-border)] p-1 w-fit flex-wrap">
         {TABS.map(tab => (
-          <button key={tab.key} onClick={() => { setModule(tab.key); setPage(1) }}
+          <button key={tab.key} onClick={() => { switchTab(tab.key) }}
             className={`px-4 py-2 text-sm font-medium rounded-md cursor-pointer transition-colors ${
               module === tab.key
                 ? 'bg-[var(--color-primary)] text-white shadow-sm'
@@ -349,11 +189,11 @@ export default function AuditLog() {
       </div>
 
       {/* ── Search bar ── */}
-      <form onSubmit={handleSearch} className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-md">
+      <form onSubmit={handleSearch} className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 max-w-md">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-subtle)]" />
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="搜索操作人..." className={inputCls} />
+          <input type="text" value={search} onChange={e => { setSearch(e.target.value); setFilter('account', '') }}
+            placeholder="搜索登录账号..." className={inputCls} />
         </div>
         <button type="submit"
           className="px-4 py-2.5 bg-[var(--color-surface)] border border-[var(--color-border)] hover:bg-[var(--color-primary-light)] text-[var(--color-text-muted)] text-sm rounded-lg cursor-pointer">
@@ -377,28 +217,28 @@ export default function AuditLog() {
       {/* ── Table with integrated filters ── */}
       <div className={card}>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="records-table audit-table w-full text-sm">
             <thead>
               <tr className="bg-[var(--color-bg)]/50 border-b border-[var(--color-border)]">
-                <th className="text-left px-5 py-3 whitespace-nowrap">
-                  <FilterDropdown label="登录账号" options={options.accounts} value={filters.account} onChange={v => setFilter('account', v)} />
+                <th className="text-left px-3 py-3 whitespace-nowrap">
+                  <FilterDropdown label="登录账号" options={options.accounts} value={filters.account} onChange={v => { setSearch(''); setFilter('account', v) }} />
                 </th>
-                <th className="text-left px-5 py-3 whitespace-nowrap">
+                <th className="text-left px-3 py-3 whitespace-nowrap">
                   <FilterDropdown label="姓名" options={options.usernames} value={filters.username} onChange={v => setFilter('username', v)} />
                 </th>
-                <th className="text-left px-5 py-3 whitespace-nowrap">
-                  <FilterDropdown label="操作" options={options.actions} value={filters.action} onChange={v => setFilter('action', v)} formatOption={v => fmt(ACTION_LABEL, v)} />
+                <th className="text-left px-3 py-3 whitespace-nowrap">
+                  {copies ? "操作" : <FilterDropdown label="操作" options={options.actions} value={filters.action} onChange={v => setFilter('action', v)} formatOption={v => fmt(ACTION_LABEL, v)} />}
                 </th>
-                <th className="text-left px-5 py-3 whitespace-nowrap">
-                  <FilterDropdown label="模块" options={options.modules} value={module} onChange={v => { setModule(v); setPage(1) }} formatOption={v => fmt(MODULE_LABEL, v)} />
+                <th className="text-left px-3 py-3 whitespace-nowrap">
+                  {copies ? "模块" : <FilterDropdown label="模块" options={options.modules} value={module} onChange={switchTab} formatOption={v => fmt(MODULE_LABEL, v)} />}
                 </th>
                 <th className="text-left px-5 py-3 text-xs font-medium text-[var(--color-text-subtle)] uppercase tracking-wider whitespace-nowrap">
                   详情
                 </th>
-                <th className="text-left px-5 py-3 whitespace-nowrap">
+                <th className="text-left px-3 py-3 whitespace-nowrap">
                   <FilterDropdown label="IP" options={options.ips} value={filters.ip} onChange={v => setFilter('ip', v)} />
                 </th>
-                <th className="text-left px-5 py-3 whitespace-nowrap">
+                <th className="text-left px-3 py-3 whitespace-nowrap">
                   <DateRangeFilter label="时间" startTime={filters.startTime} endTime={filters.endTime}
                     onStartChange={v => setFilter('startTime', v)}
                     onEndChange={v => setFilter('endTime', v)}
@@ -425,8 +265,8 @@ export default function AuditLog() {
                       </span>
                     </td>
                     <td className={`${td} text-[var(--color-text-subtle)] text-xs whitespace-nowrap`}>{fmt(MODULE_LABEL, log.module)}</td>
-                    <td className={`${td} text-[var(--color-text-muted)] text-xs max-w-[280px]`}>
-                      <span title={log.detail || ''} className="line-clamp-2 cursor-default">{log.detail || '-'}</span>
+                    <td className={`${td} text-[var(--color-text-muted)] text-xs min-w-40 max-w-[280px] break-all`}>
+                      <span title={log.detail || ''} className={copies ? 'break-all' : 'line-clamp-2 cursor-default'}>{log.detail || '-'}</span>
                     </td>
                     <td className={`${td} font-mono text-xs text-[var(--color-text-subtle)] whitespace-nowrap`}>{log.ip}</td>
                     <td className={`${td} font-mono text-xs text-[var(--color-text-subtle)] whitespace-nowrap`}>{fmtTime(log.created_at)}</td>

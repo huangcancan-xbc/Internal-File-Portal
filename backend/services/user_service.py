@@ -13,7 +13,7 @@ VALID_ROLES = (ROLE_ADMIN, ROLE_USER)
 VALID_STATUSES = ('active', 'disabled', 'locked', 'deleted')
 
 
-def _audit(user_id, account, username, action, detail, commit=True):
+def _audit(user_id, account, username, action, detail):
     """Write a user-module audit log entry."""
     log = AuditLog(
         user_id=user_id, account=account, username=username,
@@ -21,8 +21,7 @@ def _audit(user_id, account, username, action, detail, commit=True):
         module='user', action=action, detail=detail, status='success',
     )
     db.session.add(log)
-    if commit:
-        db.session.commit()
+    db.session.commit()
 
 
 def create_user(admin, data):
@@ -85,14 +84,13 @@ def create_user(admin, data):
                                        permission_mask=PERM_VIEW | PERM_UPLOAD | PERM_DOWNLOAD))
         db.session.add(UserPermission(user_id=user.id, scope='private', permission_mask=PERM_ALL))
 
-    db.session.commit()
     _audit(admin.id, admin.account, admin.username, 'create_user',
            f'创建了用户「{user.username}」（{account}），角色：{user.role}')
     return True, user.to_dict(include_permissions=True)
 
 
 def update_user(admin, user_id, data):
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return False, '用户不存在'
 
@@ -124,13 +122,11 @@ def update_user(admin, user_id, data):
         user.status = new_status
         if new_status == 'deleted':
             _audit(admin.id, admin.account, admin.username, 'delete_user',
-                   f'永久删除了用户「{user.username}」（{user.account}），其上传的文件保留', commit=False)
-            db.session.commit()
+                   f'永久删除了用户「{user.username}」（{user.account}），其上传的文件保留')
             return True, '用户已永久删除'
 
     _audit(admin.id, admin.account, admin.username, 'update_user',
-           f'编辑了用户「{user.username}」的信息', commit=False)
-    db.session.commit()
+           f'编辑了用户「{user.username}」的信息')
     return True, user.to_dict()
 
 
@@ -147,7 +143,6 @@ def update_profile(user, data):
         if dept in DEPT_CHOICES:
             user.department = dept
 
-    db.session.commit()
     _audit(user.id, user.account, user.username, 'update_profile', '编辑了个人信息')
     return True, user.to_dict()
 
@@ -159,20 +154,19 @@ def delete_user(admin, user_id):
     To permanently remove a user (files preserved), use update_user()
     with status='deleted'. This function is called by the DELETE /users/<id> endpoint.
     """
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return False, '用户不存在'
     if user.id == admin.id:
         return False, '不能禁用自己'
     user.status = 'disabled'
-    db.session.commit()
     _audit(admin.id, admin.account, admin.username, 'delete_user',
            f'禁用了用户「{user.username}」')
     return True, '用户已禁用'
 
 
 def reset_password(admin, user_id, new_password=None):
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return False, '用户不存在'
 
@@ -190,7 +184,6 @@ def reset_password(admin, user_id, new_password=None):
     user.locked_until = None
     if user.status == 'locked':
         user.status = 'active'
-    db.session.commit()
     _audit(admin.id, admin.account, admin.username, 'reset_password',
            f'重置了用户「{user.username}」的密码')
     return True, {'new_password': new_password}
@@ -203,7 +196,6 @@ def change_password(user, old_password, new_password):
     if not valid:
         return False, msg
     user.set_password(new_password)
-    db.session.commit()
     _audit(user.id, user.account, user.username, 'change_password', '修改了个人密码')
     return True, '密码修改成功'
 
@@ -211,11 +203,12 @@ def change_password(user, old_password, new_password):
 def list_users(page=1, per_page=20, keyword=None):
     query = User.query.filter(User.status != 'deleted')
     if keyword:
-        like = f'%{keyword.replace("%", "\\%").replace("_", "\\_")}%'
-        query = query.filter(
-            db.or_(User.account.like(like), User.username.like(like), User.department.like(like))
-        )
-    pagination = query.order_by(User.created_at.desc()).paginate(page=page, per_page=per_page, error_out=False)
+        query = query.filter(db.or_(
+            *(column.contains(keyword, autoescape=True)
+              for column in (User.account, User.username, User.department))
+        ))
+    pagination = query.order_by(User.created_at.desc(), User.id.desc()).paginate(
+        page=page, per_page=per_page, error_out=False)
     return {
         'items': [u.to_dict() for u in pagination.items],
         'total': pagination.total,
@@ -225,13 +218,8 @@ def list_users(page=1, per_page=20, keyword=None):
     }
 
 
-def get_user(user_id):
-    user = User.query.get(user_id)
-    return user.to_dict(include_permissions=True) if user else None
-
-
 def set_user_permissions(admin, user_id, scope, permission_mask, directory_id=None):
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user:
         return False, '用户不存在'
     if scope not in ('public', 'private'):
@@ -252,7 +240,6 @@ def set_user_permissions(admin, user_id, scope, permission_mask, directory_id=No
         )
         db.session.add(perm)
 
-    db.session.commit()
     _audit(admin.id, admin.account, admin.username, 'set_permissions',
            f'修改了用户「{user.username}」的权限')
     return True, perm.to_dict()

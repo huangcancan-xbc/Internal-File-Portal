@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Search, Filter, Check, ChevronUp, ChevronDown, Calendar } from 'lucide-react'
+import { presetRange } from '../utils/dateRange.js'
 import DateTimePicker from './DateTimePicker.jsx'
 
 export default function FilterDropdown({ label, options, value, onChange, formatOption, customContent, icon: Icon = Filter, popupWidth }) {
@@ -7,7 +8,7 @@ export default function FilterDropdown({ label, options, value, onChange, format
   const [search, setSearch] = useState('')
   const wrapperRef = useRef(null)
   const popupRef = useRef(null)
-  const btnRef = useRef(null)
+  const [btnRect, setBtnRect] = useState(null)
   const searchRef = useRef(null)
 
   useEffect(() => {
@@ -17,13 +18,20 @@ export default function FilterDropdown({ label, options, value, onChange, format
       if (wrapperRef.current?.contains(t) || popupRef.current?.contains(t)) return
       setOpen(false)
     }
+    const close = () => setOpen(false)
+    const onKey = e => { if (e.key === 'Escape') close() }
     document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('mousedown', handler)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', close)
+    }
   }, [open])
 
   useEffect(() => {
-    if (open && !customContent) setTimeout(() => searchRef.current?.focus(), 0)
-    else setSearch('')
+    if (open) searchRef.current?.focus()
   }, [open])
 
   const filtered = search && options
@@ -33,28 +41,22 @@ export default function FilterDropdown({ label, options, value, onChange, format
       })
     : (options || [])
 
-  const btnRect = btnRef.current?.getBoundingClientRect()
+  const toggle = e => {
+    setBtnRect(e.currentTarget.getBoundingClientRect())
+    setSearch('')
+    setOpen(!open)
+  }
   const popupW = popupWidth ?? (customContent ? 400 : 224)
   const style = btnRect ? (() => {
     const w = Math.min(popupW, window.innerWidth - 16)
-    // 优先让面板左边缘对齐按钮左边缘（贴齐表头列），右边放不下时再切到右对齐
-    const leftEdge = btnRect.left
-    const rightEdge = btnRect.right
-    const fitsLeft = leftEdge + w + 8 <= window.innerWidth
-    if (fitsLeft) {
-      return {
-        position: 'fixed',
-        top: btnRect.bottom + 8,
-        left: Math.max(8, leftEdge),
-        width: w,
-        zIndex: 50,
-      }
-    }
+    const height = Math.min(customContent ? 340 : 310, window.innerHeight - 16)
     return {
       position: 'fixed',
-      top: btnRect.bottom + 8,
-      right: Math.max(8, window.innerWidth - rightEdge),
+      top: Math.max(8, Math.min(btnRect.bottom + 8, window.innerHeight - height - 8)),
+      left: Math.max(8, Math.min(btnRect.left, window.innerWidth - w - 8)),
       width: w,
+      maxHeight: window.innerHeight - 16,
+      overflowY: 'auto',
       zIndex: 50,
     }
   })() : {}
@@ -64,10 +66,11 @@ export default function FilterDropdown({ label, options, value, onChange, format
   return (
     <div ref={wrapperRef} className="relative inline-flex items-center">
       <div
-        ref={btnRef}
         role="button"
         tabIndex={0}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(e) } }}
+        aria-expanded={open}
         className="group flex items-center gap-1.5 cursor-pointer select-none transition-colors"
       >
         <span className={`text-xs font-medium uppercase tracking-wider transition-colors ${isActive ? 'text-[var(--color-primary)]' : 'text-[var(--color-text-subtle)] group-hover:text-[var(--color-text)]'}`}>
@@ -80,7 +83,7 @@ export default function FilterDropdown({ label, options, value, onChange, format
 
       {open && (
         <div ref={popupRef} style={style}
-          className={`bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl shadow-xl animate-slide-in max-h-[80vh] ${customContent ? 'overflow-visible' : 'overflow-hidden'}`}>
+          className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl shadow-xl">
           {customContent ? (
             customContent
           ) : (
@@ -136,41 +139,9 @@ export default function FilterDropdown({ label, options, value, onChange, format
 export function DateRangeFilter({ label, startTime, endTime, onStartChange, onEndChange, onClear }) {
   const hasFilter = !!(startTime || endTime)
 
-  // Format a date string for display in the active filter badge
-  const formatShort = (v) => {
-    if (!v) return ''
-    // Already in "YYYY-MM-DD HH:mm" — show as-is
-    return v
-  }
-
   const presets = [
-    { label: '今天', getRange: () => {
-      const now = new Date()
-      const d = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`
-      return { start: `${d} 00-00`, end: `${d} 23-59` }
-    }},
-    { label: '最近7天', getRange: () => {
-      const now = new Date()
-      const end = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} 23-59`
-      const from = new Date(now); from.setDate(from.getDate() - 6)
-      const start = `${from.getFullYear()}-${String(from.getMonth()+1).padStart(2,'0')}-${String(from.getDate()).padStart(2,'0')} 00-00`
-      return { start, end }
-    }},
-    { label: '最近30天', getRange: () => {
-      const now = new Date()
-      const end = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} 23-59`
-      const from = new Date(now); from.setDate(from.getDate() - 29)
-      const start = `${from.getFullYear()}-${String(from.getMonth()+1).padStart(2,'0')}-${String(from.getDate()).padStart(2,'0')} 00-00`
-      return { start, end }
-    }},
-    { label: '本月', getRange: () => {
-      const now = new Date()
-      const y = now.getFullYear(), m = now.getMonth()
-      const start = `${y}-${String(m+1).padStart(2,'0')}-01 00-00`
-      const lastDay = new Date(y, m + 1, 0).getDate()
-      const end = `${y}-${String(m+1).padStart(2,'0')}-${String(lastDay).padStart(2,'0')} 23-59`
-      return { start, end }
-    }},
+    { label: '今天', days: 1 }, { label: '最近7天', days: 7 },
+    { label: '最近30天', days: 30 }, { label: '本月', days: 'month' },
   ]
 
   return (
@@ -181,14 +152,14 @@ export function DateRangeFilter({ label, startTime, endTime, onStartChange, onEn
       onChange={() => {}}
       popupWidth={340}
       customContent={
-        <div className="w-[340px] font-normal normal-case">
+        <div className="w-full whitespace-normal font-normal normal-case">
           {/* Header with active filter indicator */}
           {hasFilter && (
             <div className="px-3.5 py-2.5 bg-[var(--color-primary-light)]/40 border-b border-[var(--color-border)] flex items-center justify-between">
               <div className="flex items-center gap-1.5 min-w-0">
                 <div className="w-1.5 h-1.5 rounded-full bg-[var(--color-primary)] shrink-0" />
                 <span className="text-xs text-[var(--color-primary)] font-medium truncate">
-                  {startTime && endTime ? `${formatShort(startTime)} ~ ${formatShort(endTime)}` : startTime ? `从 ${formatShort(startTime)}` : `至 ${formatShort(endTime)}`}
+                  {startTime && endTime ? `${startTime} ~ ${endTime}` : startTime ? `从 ${startTime}` : `至 ${endTime}`}
                 </span>
               </div>
               <button
@@ -209,7 +180,7 @@ export function DateRangeFilter({ label, startTime, endTime, onStartChange, onEn
                   key={p.label}
                   type="button"
                   onClick={() => {
-                    const { start, end } = p.getRange()
+                    const { start, end } = presetRange(p.days)
                     onStartChange(start)
                     onEndChange(end)
                   }}
@@ -254,7 +225,7 @@ export function DateRangeFilter({ label, startTime, endTime, onStartChange, onEn
 export function SortHeader({ label, sortKey, sortBy, sortOrder, onSort }) {
   const active = sortBy === sortKey
   return (
-    <div
+    <button type="button"
       className="flex items-center gap-1 cursor-pointer select-none group"
       onClick={() => onSort(sortKey)}
     >
@@ -268,6 +239,6 @@ export function SortHeader({ label, sortKey, sortBy, sortOrder, onSort }) {
           <ChevronDown size={14} className="opacity-30" />
         )}
       </div>
-    </div>
+    </button>
   )
 }

@@ -5,10 +5,13 @@ export const typeColors = {
   video: 'bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
   image: 'bg-pink-50 text-pink-600 dark:bg-pink-900/30 dark:text-pink-400',
   archive: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400',
+  slides: 'bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
+  drawing: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300',
   other: 'bg-[var(--color-primary-light)] text-[var(--color-primary)]',
 }
 
 const typeLabelMap = {
+  ppt: '演示', pptx: '演示', dwg: '图纸', dxf: '图纸', txt: '文本', md: '文档',
   doc: '文档', docx: '文档', pdf: 'PDF', xls: '表格', xlsx: '表格', csv: '表格',
   jpg: '图片', jpeg: '图片', png: '图片', gif: '图片', svg: '图片',
   mp4: '视频', avi: '视频', mov: '视频',
@@ -16,6 +19,7 @@ const typeLabelMap = {
 }
 
 const typeKeyMap = {
+  ppt: 'slides', pptx: 'slides', dwg: 'drawing', dxf: 'drawing', txt: 'document', md: 'document',
   doc: 'document', docx: 'document', pdf: 'pdf', xls: 'spreadsheet', xlsx: 'spreadsheet', csv: 'spreadsheet',
   jpg: 'image', jpeg: 'image', png: 'image', gif: 'image', svg: 'image',
   mp4: 'video', avi: 'video', mov: 'video',
@@ -24,6 +28,14 @@ const typeKeyMap = {
 
 export function getTypeLabel(ext) {
   return typeLabelMap[ext] || '其他'
+}
+
+const timeFormat = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+})
+
+export function formatTime(iso) {
+  return iso ? timeFormat.format(new Date(iso)) : '—'
 }
 
 export function getTypeKey(ext) {

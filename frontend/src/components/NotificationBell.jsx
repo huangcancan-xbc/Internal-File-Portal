@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Bell, Megaphone, X, Plus, Trash2, Send } from 'lucide-react'
-import { getAnnouncements, createAnnouncement, deleteAnnouncement } from '../api/index.js'
+import { useResource } from '../api/useResource.js'
+import { createAnnouncement, deleteAnnouncement } from '../api/index.js'
 
 function fmtTime(iso) {
   if (!iso) return ''
@@ -9,9 +10,10 @@ function fmtTime(iso) {
 
 export default function NotificationBell({ isAdmin }) {
   const [open, setOpen] = useState(false)
-  const [anns, setAnns] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const { data, loading, refresh: fetchAnns, error: loadError } = useResource('/announcements/')
+  const anns = data?.items || []
+  const [failure, setError] = useState('')
+  const error = failure || loadError
   const [showPublish, setShowPublish] = useState(false)
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
@@ -26,26 +28,10 @@ export default function NotificationBell({ isAdmin }) {
 
   const unreadCount = anns.filter(a => !readIds.includes(a.id)).length
 
-  const fetchAnns = async () => {
-    setLoading(true)
-    try {
-      const data = await getAnnouncements()
-      setAnns(data.items || [])
-    } catch (err) { setError(err.message) }
-    finally { setLoading(false) }
-  }
-
   useEffect(() => {
-    // Fetch on mount and poll every 10s so badge updates quickly
-    fetchAnns()
-    const interval = setInterval(() => fetchAnns(), 10000)
+    const interval = setInterval(fetchAnns, 10000)
     return () => clearInterval(interval)
-  }, [])
-
-  useEffect(() => {
-    // Also refresh when opening dropdown
-    if (open) fetchAnns()
-  }, [open])
+  }, [fetchAnns])
 
   // Close on outside click
   useEffect(() => {
@@ -83,7 +69,7 @@ export default function NotificationBell({ isAdmin }) {
     <div className="relative" ref={ref}>
       {/* Bell button */}
       <button
-        onClick={() => setOpen(!open)}
+        onClick={() => { if (!open) { setError(''); fetchAnns() } setOpen(!open) }}
         className="relative p-2 rounded-lg hover:bg-[var(--color-primary-light)] text-[var(--color-text-muted)] cursor-pointer"
         aria-label="通知"
       >

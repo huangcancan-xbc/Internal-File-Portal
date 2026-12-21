@@ -36,3 +36,5 @@ from models.file import FileRecord
 from models.log import AuditLog, CopyAudit
 from models.config import SystemConfig
 from models.announcement import Announcement
+from models.project import Project
+from models.version import FileHistory, FileVersion

@@ -3,6 +3,7 @@ from flask_jwt_extended import jwt_required
 from blueprints.audit import audit_bp
 from utils.permissions import admin_required
 from services import audit_service
+from models.log import AuditLog, CopyAudit
 
 
 def _parse_filters():
@@ -38,7 +39,7 @@ def _parse_pagination():
 def get_log_options():
     """Return distinct values for audit log filter dropdowns."""
     hide_deleted = request.args.get('hide_deleted', '0') == '1'
-    data = audit_service.get_filter_options(hide_deleted=hide_deleted)
+    data = audit_service.get_filter_options(hide_deleted, copies=request.args.get('module') == 'copy')
     return jsonify({'data': data}), 200
 
 
@@ -48,7 +49,7 @@ def get_log_options():
 def get_audit_logs():
     page, per_page = _parse_pagination()
     filters = _parse_filters()
-    result = audit_service.query_audit_logs(page, per_page, filters)
+    result = audit_service.query_logs(AuditLog, page, per_page, filters)
     return jsonify({'data': result}), 200
 
 
@@ -56,17 +57,6 @@ def get_audit_logs():
 @jwt_required()
 @admin_required
 def get_copy_audits():
-    """Query copy-specific audit logs.
-
-    Uses a separate (narrower) filter set than _parse_filters() because
-    CopyAudit has no module/action/status columns.
-    """
     page, per_page = _parse_pagination()
-    filters = {
-        'user_account': request.args.get('user_account'),
-        'start_date': request.args.get('start_date'),
-        'end_date': request.args.get('end_date'),
-        'hide_deleted': request.args.get('hide_deleted', '0') == '1',
-    }
-    result = audit_service.query_copy_audits(page, per_page, filters)
+    result = audit_service.query_logs(CopyAudit, page, per_page, _parse_filters())
     return jsonify({'data': result}), 200

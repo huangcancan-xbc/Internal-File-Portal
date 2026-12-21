@@ -2,7 +2,9 @@ from flask import request, jsonify
 from flask_jwt_extended import jwt_required
 from blueprints.admin import admin_bp
 from utils.permissions import admin_required, get_current_user
-from services import user_service
+from services import user_service, project_service
+from models.config import SystemConfig
+from utils.transactions import begin_write
 from models.user import User
 from models.file import FileRecord
 from models.log import AuditLog
@@ -15,11 +17,6 @@ from models import db
 @jwt_required()
 @admin_required
 def get_stats():
-    """Return aggregated statistics for the dashboard.
-
-    Runs 6 separate queries. Could be optimized with a single CTE or
-    materialized view if this endpoint becomes a bottleneck.
-    """
     users_count = User.query.filter(User.status != 'deleted').count()
     active_users = User.query.filter_by(status='active').count()
     files_count = FileRecord.query.filter_by(status='active').count()
@@ -30,6 +27,7 @@ def get_stats():
     deleted_files = FileRecord.query.filter_by(status='deleted').count()
 
     return jsonify({'data': {
+        **project_service.dashboard_counts(),
         'users': users_count,
         'active_users': active_users,
         'files': files_count,
@@ -72,7 +70,7 @@ def create_user():
 @admin_required
 def get_user(user_id):
     # Filter out deleted users to prevent data leakage via direct ID access.
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user or user.status == 'deleted':
         return jsonify({'error': '用户不存在'}), 404
     result = user.to_dict(include_permissions=True)
@@ -158,7 +156,6 @@ def set_permissions(user_id):
 @jwt_required()
 @admin_required
 def get_config():
-    from models.config import SystemConfig
     configs = SystemConfig.query.all()
     return jsonify({'data': [c.to_dict() for c in configs]}), 200
 
@@ -167,18 +164,38 @@ def get_config():
 @jwt_required()
 @admin_required
 def update_config():
-    from models.config import SystemConfig
     admin = get_current_user()
     if not admin:
         return jsonify({'error': '管理员不存在'}), 404
     data = request.get_json()
-    if not data or 'key' not in data:
-        return jsonify({'error': '缺少配置项key'}), 400
-
-    cfg = SystemConfig.set_value(
-        data['key'], data.get('value'),
-        description=data.get('description'), user_id=admin.id,
-    )
-    return jsonify({'message': '配置更新成功', 'data': cfg.to_dict()}), 200
-
-
+    if not isinstance(data, dict):
+        return jsonify(error='配置格式无效'), 400
+    batch = 'values' in data
+    if batch:
+        values = data['values']
+    elif isinstance(data.get('key'), str):
+        values = {data['key']: data.get('value')}
+    else:
+        return jsonify(error='缺少配置项 key'), 400
+    if not isinstance(values, dict) or not values:
+        return jsonify(error='缺少配置项'), 400
+    numeric_keys = {
+        'SESSION_TIMEOUT_MINUTES', 'LOGIN_MAX_ATTEMPTS', 'LOGIN_LOCKOUT_MINUTES',
+        'SINGLE_FILE_MAX_SIZE', 'BATCH_MAX_SIZE', 'LOG_RETENTION_DAYS',
+    }
+    for key, value in values.items():
+        if not key or len(key) > 128 or (batch and key not in numeric_keys):
+            return jsonify(error='配置项无效'), 400
+        if key in numeric_keys and (not str(value).isascii() or not str(value).isdigit()
+                                    or len(str(value)) > 18 or int(value) < 1):
+            return jsonify(error=f'{key} 必须是正整数'), 400
+    begin_write()
+    configs = [
+        SystemConfig.set_value(key, str(value) if value is not None else None,
+                               description=None if batch else data.get('description'),
+                               user_id=admin.id, commit=False)
+        for key, value in values.items()
+    ]
+    db.session.commit()
+    result = [cfg.to_dict() for cfg in configs]
+    return jsonify(message='配置更新成功', data=result if batch else result[0]), 200

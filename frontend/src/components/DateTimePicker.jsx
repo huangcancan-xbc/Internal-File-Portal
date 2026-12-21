@@ -91,12 +91,6 @@ export default function DateTimePicker({ value, onChange, placeholder = 'YYYY-MM
 
   const parsed = parseValue(value)
 
-  // Keep the calendar view in sync with whatever the user has typed/picked.
-  useEffect(() => {
-    if (parsed.year != null) setViewYear(parsed.year)
-    if (parsed.month != null) setViewMonth(parsed.month - 1)
-  }, [parsed.year, parsed.month])
-
   // Close on outside click / Escape.
   useEffect(() => {
     if (!open) return
@@ -113,30 +107,24 @@ export default function DateTimePicker({ value, onChange, placeholder = 'YYYY-MM
   }, [open])
 
   // Position the popup: flip above if it would overflow the bottom edge.
-  useEffect(() => {
-    if (!open || !inputRef.current) return
-    const POPUP_H = 380 // approximate calendar height
-    const GAP = 8
+  const toggleCalendar = () => {
+    if (open) { setOpen(false); return }
+    setViewYear(parsed.year ?? today.getFullYear())
+    setViewMonth(parsed.month == null ? today.getMonth() : parsed.month - 1)
+    setOpen(true)
     const rect = inputRef.current.getBoundingClientRect()
-    const spaceBelow = window.innerHeight - rect.bottom
-    const spaceAbove = rect.top
-    if (spaceBelow < POPUP_H + GAP && spaceAbove > spaceBelow) {
-      // Flip above
-      setPopupStyle({
-        position: 'fixed',
-        bottom: window.innerHeight - rect.top + GAP,
-        left: Math.max(8, rect.left),
-        zIndex: 50,
-      })
-    } else {
-      setPopupStyle({
-        position: 'fixed',
-        top: rect.bottom + GAP,
-        left: Math.max(8, rect.left),
-        zIndex: 50,
-      })
-    }
-  }, [open])
+    const height = Math.min(390, window.innerHeight - 16)
+    const top = rect.top >= height + 8 ? rect.top - height - 8 : rect.bottom + 8
+    setPopupStyle({
+      position: 'fixed',
+      top: Math.max(8, Math.min(top, window.innerHeight - height - 8)),
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - 288)),
+      maxWidth: window.innerWidth - 16,
+      maxHeight: window.innerHeight - 16,
+      overflowY: 'auto',
+      zIndex: 51,
+    })
+  }
 
   const goPrevMonth = () => {
     if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y - 1) }
@@ -200,7 +188,13 @@ export default function DateTimePicker({ value, onChange, placeholder = 'YYYY-MM
         <input
           type="text"
           value={value || ''}
-          onChange={e => onChange(formatDateTimeInput(e.target.value))}
+          onChange={e => {
+            const value = formatDateTimeInput(e.target.value)
+            const date = parseValue(value)
+            if (date.year != null) setViewYear(date.year)
+            if (date.month != null) setViewMonth(date.month - 1)
+            onChange(value)
+          }}
           maxLength={16}
           placeholder={placeholder}
           spellCheck={false}
@@ -209,8 +203,7 @@ export default function DateTimePicker({ value, onChange, placeholder = 'YYYY-MM
         />
         <button
           type="button"
-          onClick={() => setOpen(o => !o)}
-          tabIndex={-1}
+          onClick={toggleCalendar}
           aria-label="打开日期时间选择器"
           className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-primary-light)] hover:text-[var(--color-primary)] transition-colors cursor-pointer"
         >

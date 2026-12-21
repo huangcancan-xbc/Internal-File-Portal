@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { User, Save, Key } from 'lucide-react'
-import { api } from '../api/index.js'
+import { changePassword, updateProfile } from '../api/index.js'
 
 const DEPTS = ['开发', '售前', '售后']
 
@@ -24,14 +24,9 @@ export default function Profile({ user, onUpdate }) {
     e.preventDefault()
     setError(''); setSuccess(''); setSaving(true)
     try {
-      const res = await api('/auth/profile', {
-        method: 'PUT',
-        body: JSON.stringify({ account: form.account, department: form.department })
-      })
+      const { data } = await updateProfile(form)
+      onUpdate(data)
       setSuccess('个人信息已更新')
-      const updated = res.data || { ...user, account: form.account, department: form.department }
-      localStorage.setItem('auth', JSON.stringify(updated))
-      if (onUpdate) onUpdate(updated)
     } catch (err) { setError(err.message) }
     finally { setSaving(false) }
   }
@@ -42,10 +37,7 @@ export default function Profile({ user, onUpdate }) {
     if (newPwd !== confirmPwd) { setError('两次新密码不一致'); return }
     setSaving(true)
     try {
-      await api('/auth/change-password', {
-        method: 'POST',
-        body: JSON.stringify({ old_password: oldPwd, new_password: newPwd })
-      })
+      await changePassword(oldPwd, newPwd)
       setSuccess('密码已更新')
       setOldPwd(''); setNewPwd(''); setConfirmPwd('')
     } catch (err) { setError(err.message) }

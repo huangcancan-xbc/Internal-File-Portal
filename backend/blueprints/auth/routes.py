@@ -4,9 +4,8 @@ from blueprints.auth import auth_bp
 from services.auth_service import login, logout
 from models.user import User
 from utils.permissions import get_current_user
-from utils.request import get_client_ip, get_client_ua
+from services.user_service import change_password, update_profile
 from models import db
-from models.log import AuditLog
 
 
 @auth_bp.route('/login', methods=['POST'])
@@ -56,8 +55,6 @@ def api_update_profile():
     data = request.get_json()
     if not data:
         return jsonify({'error': '请求数据为空'}), 400
-    # Inline import to avoid circular dependency (auth_bp ↔ user_service).
-    from services.user_service import update_profile
     success, result = update_profile(user, data)
     if not success:
         return jsonify({'error': result}), 400
@@ -70,7 +67,7 @@ def api_update_profile():
 @jwt_required(refresh=True)
 def api_refresh():
     user_id = int(get_jwt_identity())
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if not user or user.status != 'active':
         return jsonify({'error': '用户无效或已禁用'}), 401
     # Inline import to avoid circular dependency.
@@ -96,23 +93,7 @@ def api_change_password():
     if not old_pwd or not new_pwd:
         return jsonify({'error': '旧密码和新密码不能为空'}), 400
 
-    if not user.check_password(old_pwd):
-        return jsonify({'error': '旧密码不正确'}), 400
-
-    # Inline import to avoid circular dependency.
-    from utils.validators import validate_password
-    valid, msg = validate_password(new_pwd)
-    if not valid:
-        return jsonify({'error': msg}), 400
-
-    user.set_password(new_pwd)
-
-    log = AuditLog(
-        user_id=user.id, account=user.account, username=user.username,
-        ip=get_client_ip(), user_agent=get_client_ua(), module='user', action='change_password',
-        detail='修改了个人密码', status='success',
-    )
-    db.session.add(log)
-    db.session.commit()
-
-    return jsonify({'message': '密码修改成功'}), 200
+    success, message = change_password(user, old_pwd, new_pwd)
+    if not success:
+        return jsonify(error=message), 400
+    return jsonify(message=message), 200

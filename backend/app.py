@@ -4,8 +4,8 @@ from flask import Flask, jsonify
 from flask_jwt_extended import JWTManager
 from config import Config
 from models import db
-from models.user import User, UserPermission, ROLE_ADMIN, PERM_ALL
-from services.file_service import init_root_directories
+from models.user import User
+from services.bootstrap import initialize_database
 from middleware import init_cors
 
 
@@ -19,6 +19,11 @@ def create_app(config_class=Config):
     if backend_dir not in sys.path:
         sys.path.insert(0, backend_dir)
 
+    # Reads after waiting for a row lock must see the previous writer's commit.
+    if str(app.config['SQLALCHEMY_DATABASE_URI']).startswith(('mysql', 'mariadb')):
+        options = dict(app.config.get('SQLALCHEMY_ENGINE_OPTIONS') or {})
+        options.setdefault('isolation_level', 'READ COMMITTED')
+        app.config['SQLALCHEMY_ENGINE_OPTIONS'] = options
     db.init_app(app)
     jwt = JWTManager(app)
     init_cors(app)
@@ -26,7 +31,12 @@ def create_app(config_class=Config):
     @jwt.user_lookup_loader
     def user_lookup_callback(_jwt_header, jwt_data):
         identity = jwt_data['sub']
-        return User.query.get(int(identity))
+        user = db.session.get(User, int(identity))
+        return user if user and user.status == 'active' else None
+
+    @jwt.user_lookup_error_loader
+    def inactive_user(_jwt_header, _jwt_data):
+        return jsonify({'error': '账号不可用，请重新登录'}), 401
 
     @jwt.expired_token_loader
     def expired_token_callback(jwt_header, jwt_payload):
@@ -45,12 +55,14 @@ def create_app(config_class=Config):
     from blueprints.file import file_bp
     from blueprints.audit import audit_bp
     from blueprints.announce import announce_bp
+    from blueprints.collaboration import collaboration_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(file_bp)
     app.register_blueprint(audit_bp)
     app.register_blueprint(announce_bp)
+    app.register_blueprint(collaboration_bp)
 
     @app.errorhandler(404)
     def not_found(e):
@@ -68,36 +80,15 @@ def create_app(config_class=Config):
     def internal_error(e):
         return jsonify({'error': '服务器内部错误'}), 500
 
-    # Startup sequence: create tables → seed defaults.
+    @app.errorhandler(400)
+    @app.errorhandler(409)
+    def invalid_request(error):
+        return jsonify(error=error.description), error.code
+
     with app.app_context():
-        db.create_all()
-        _seed_data(app)
+        initialize_database()
 
     return app
-
-
-def _seed_data(app):
-    """Initialize default admin user and root directories."""
-    if not User.query.filter_by(role=ROLE_ADMIN).first():
-        admin = User(
-            account='admin',
-            username='系统管理员',
-            department='开发',
-            role=ROLE_ADMIN,
-        )
-        admin.set_password('admin123')
-        db.session.add(admin)
-        db.session.flush()
-
-        # Grant admin full permissions on both public and private scopes.
-        for scope in ('public', 'private'):
-            perm = UserPermission(user_id=admin.id, scope=scope, permission_mask=PERM_ALL)
-            db.session.add(perm)
-
-        db.session.commit()
-        print('[INIT] 管理员已创建: admin / admin123')
-
-    init_root_directories()
 
 
 if __name__ == '__main__':

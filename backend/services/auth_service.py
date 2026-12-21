@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta, timezone
-from flask import current_app, request
+from flask import current_app
 from flask_jwt_extended import create_access_token, create_refresh_token
 from models import db
 from models.user import User
+from models.config import SystemConfig
 from models.log import AuditLog
 from utils.request import get_client_ip, get_client_ua
 
@@ -34,10 +35,10 @@ def login(account, password, remember=False):
 
     if not user.check_password(password):
         user.login_attempts = (user.login_attempts or 0) + 1
-        max_attempts = current_app.config.get('LOGIN_MAX_ATTEMPTS', 5)
+        max_attempts = SystemConfig.positive_int('LOGIN_MAX_ATTEMPTS')
         if user.login_attempts >= max_attempts:
             user.status = 'locked'
-            lockout_min = current_app.config.get('LOGIN_LOCKOUT_MINUTES', 30)
+            lockout_min = SystemConfig.positive_int('LOGIN_LOCKOUT_MINUTES')
             user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=lockout_min)
             db.session.commit()
             _log_login(user, account, ip, ua, 'failure', f'密码错误达{max_attempts}次，账号已锁定')

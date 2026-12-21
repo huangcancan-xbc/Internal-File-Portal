@@ -59,13 +59,13 @@ class User(db.Model):
         - status='locked' AND locked_until is None (permanent lock).
         """
         if self.status == 'locked' and self.locked_until:
-            return datetime.now(timezone.utc) < self.locked_until
+            return datetime.now(timezone.utc) < self.locked_until.replace(tzinfo=timezone.utc)
         return self.status == 'locked'
 
     def try_unlock(self):
         """Unlock account if lockout has expired. Returns True if unlocked."""
         if self.status == 'locked' and self.locked_until:
-            if datetime.now(timezone.utc) >= self.locked_until:
+            if datetime.now(timezone.utc) >= self.locked_until.replace(tzinfo=timezone.utc):
                 self.status = 'active'
                 self.login_attempts = 0
                 self.locked_until = None

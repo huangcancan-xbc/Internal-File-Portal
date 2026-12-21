@@ -1,0 +1,9 @@
+.venv/
+.codex-tmp/
+__pycache__/
+*.py[cod]
+.env
+backend/uploads/
+backend/instance/
+frontend/node_modules/
+frontend/dist/

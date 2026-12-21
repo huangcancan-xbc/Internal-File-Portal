@@ -4,12 +4,9 @@ export { api }
 
 // ── Auth ──
 
-export async function login(account, password, remember = false, serial = '') {
-  const headers = {}
-  if (serial) headers['X-Serial-Number'] = serial
+export async function login(account, password, remember = false) {
   const data = await api('/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ account, password, remember }),
   })
   setTokens(data.data.access_token, data.data.refresh_token)
@@ -19,13 +16,8 @@ export async function login(account, password, remember = false, serial = '') {
 export async function logout() {
   try {
     await api('/auth/logout', { method: 'POST' })
-  } catch {}
+  } catch { /* Always end the local session. */ }
   clearToken()
-}
-
-export async function getMe() {
-  const data = await api('/auth/me')
-  return data.data
 }
 
 export async function changePassword(oldPassword, newPassword) {
@@ -37,17 +29,6 @@ export async function changePassword(oldPassword, newPassword) {
 }
 
 // ── Admin: Users ──
-
-export async function getUsers(params = {}) {
-  const qs = new URLSearchParams(params).toString()
-  const data = await api(`/admin/users${qs ? '?' + qs : ''}`)
-  return data.data
-}
-
-export async function getUser(id) {
-  const data = await api(`/admin/users/${id}`)
-  return data.data
-}
 
 export async function createUser(body) {
   const data = await api('/admin/users', {
@@ -65,53 +46,15 @@ export async function updateUser(id, body) {
   return data
 }
 
-export async function deleteUser(id) {
-  const data = await api(`/admin/users/${id}`, { method: 'DELETE' })
-  return data
-}
-
 export async function resetPassword(id, newPassword) {
   const data = await api(`/admin/users/${id}/reset-password`, {
     method: 'POST',
     body: JSON.stringify({ new_password: newPassword }),
   })
-  return data
-}
-
-// ── Admin: Permissions ──
-
-export async function getPermissions(userId) {
-  const data = await api(`/admin/users/${userId}/permissions`)
-  return data.data
-}
-
-export async function setPermissions(userId, body) {
-  const data = await api(`/admin/users/${userId}/permissions`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
-  return data
-}
-
-// ── Admin: Dashboard ──
-
-export async function getStats() {
-  const data = await api('/admin/stats')
   return data.data
 }
 
 // ── Files ──
-
-export async function getFiles(params = {}) {
-  const qs = new URLSearchParams(params).toString()
-  const data = await api(`/files/${qs ? '?' + qs : ''}`)
-  return data.data
-}
-
-export async function getFilterOptions(scope = 'public') {
-  const data = await api(`/files/filter-options?scope=${scope}`)
-  return data.data
-}
 
 export async function uploadFiles(files, scope, directoryId) {
   const form = new FormData()
@@ -142,8 +85,12 @@ export async function emptyRecycleBin() {
   return data
 }
 
-export async function downloadFile(id, filename) {
-  const blob = await api(`/files/${id}/download`, { responseType: 'blob' })
+function filePath(id, version) {
+  return version ? `/files/${id}/versions/${version}` : `/files/${id}`
+}
+
+export async function downloadFile(id, filename, version) {
+  const blob = await api(`${filePath(id, version)}/download`, { responseType: 'blob' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -154,25 +101,33 @@ export async function downloadFile(id, filename) {
   URL.revokeObjectURL(url)
 }
 
-export async function previewFile(id) {
-  const blob = await api(`/files/${id}/preview`, { responseType: 'blob' })
-  return blob
+export function previewFile(id, version) {
+  return api(`${filePath(id, version)}/preview`, { responseType: 'blob' })
 }
 
-export async function renameFile(id, name) {
-  const data = await api(`/files/${id}/rename`, {
-    method: 'PUT',
-    body: JSON.stringify({ name }),
+export function saveProject(id, fields) {
+  return api(id ? `/projects/${id}` : '/projects', {
+    method: id ? 'PUT' : 'POST', body: JSON.stringify(fields),
   })
-  return data
 }
 
-export async function moveFile(id, targetDirectoryId) {
-  const data = await api(`/files/${id}/move`, {
-    method: 'PUT',
-    body: JSON.stringify({ target_directory_id: targetDirectoryId }),
-  })
-  return data
+export function uploadProjectFiles(id, files, note) {
+  const body = new FormData()
+  for (const file of files) body.append('files', file)
+  body.append('change_note', note)
+  return api(`/projects/${id}/files`, { method: 'POST', body })
+}
+
+export function uploadVersion(file, source, note) {
+  const body = new FormData()
+  body.append('file', source)
+  body.append('base_version', file.version)
+  body.append('change_note', note)
+  return api(`/files/${file.id}/versions`, { method: 'POST', body })
+}
+
+export function versionAction(id, number, action, data = {}) {
+  return api(`${filePath(id, number)}/${action}`, { method: 'POST', body: JSON.stringify(data) })
 }
 
 export async function copyFile(id, targetDirectoryId) {
@@ -209,22 +164,12 @@ export async function batchCopyFiles(fileIds, targetDirectoryId) {
 
 // ── Directories ──
 
-export async function getDirectories(params = {}) {
-  const qs = new URLSearchParams(params).toString()
-  const data = await api(`/files/directories${qs ? '?' + qs : ''}`)
-  return data.data
-}
-
 export async function createDirectory(body) {
   const data = await api('/files/directories', {
     method: 'POST',
     body: JSON.stringify(body),
   })
   return data
-}
-
-export async function deleteDirectory(id) {
-  await api(`/files/directories/${id}`, { method: 'DELETE' })
 }
 
 export async function renameDirectory(id, name) {
@@ -235,21 +180,7 @@ export async function renameDirectory(id, name) {
   return data
 }
 
-// ── Recycle Bin ──
-
-export async function getRecycleBin(params = {}) {
-  const qs = new URLSearchParams(params).toString()
-  const data = await api(`/files/recycle-bin${qs ? '?' + qs : ''}`)
-  return data.data
-}
-
 // ── Audit ──
-
-export async function getAuditLogOptions(params = {}) {
-  const qs = new URLSearchParams(params).toString()
-  const data = await api(`/audit/log-options${qs ? '?' + qs : ''}`)
-  return data.data
-}
 
 export async function getAuditLogs(params = {}) {
   const qs = new URLSearchParams(params).toString()
@@ -265,25 +196,15 @@ export async function getCopyAudits(params = {}) {
 
 // ── Config ──
 
-export async function getConfig() {
-  const data = await api('/admin/config')
-  return data.data
-}
-
-export async function updateConfig(body) {
+export async function updateConfig(values) {
   const data = await api('/admin/config', {
     method: 'PUT',
-    body: JSON.stringify(body),
+    body: JSON.stringify({ values }),
   })
   return data
 }
 
 // ── Announcements ──
-
-export async function getAnnouncements() {
-  const data = await api('/announcements/')
-  return data.data
-}
 
 export async function createAnnouncement(body) {
   const data = await api('/announcements/', {

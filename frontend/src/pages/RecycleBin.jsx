@@ -1,79 +1,56 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { Trash2, RotateCcw, Search, AlertTriangle } from 'lucide-react'
-import { getRecycleBin, restoreFile, permanentDeleteFile, emptyRecycleBin } from '../api/index.js'
+import { useResource } from '../api/useResource.js'
+import { restoreFile, permanentDeleteFile, emptyRecycleBin } from '../api/index.js'
 import Pagination from '../components/Pagination.jsx'
 import { formatSize } from '../utils/fileUtils.js'
 
 export default function RecycleBin() {
-  const [files, setFiles] = useState([])
-  const [total, setTotal] = useState(0)
-  const [pages, setPages] = useState(0)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [failure, setError] = useState('')
   const [success, setSuccess] = useState('')
 
-  const searchRef = useRef(search)
-  searchRef.current = search
+  const [keyword, setKeyword] = useState('')
+  const params = new URLSearchParams({ page, per_page: 20, keyword })
+  const { data, loading, error: loadError, refresh: fetchFiles } = useResource(`/files/recycle-bin?${params}`)
+  const { items: files = [], pages = 0, total = 0 } = data || {}
+  const error = failure || loadError
 
-  const fetchFiles = async () => {
-    setLoading(true); setError('')
-    try {
-      const params = { page, per_page: 20 }
-      const kw = searchRef.current
-      if (kw) params.keyword = kw
-      const data = await getRecycleBin(params)
-      setFiles(data.items || [])
-      setTotal(data.total || 0)
-      setPages(data.pages || 0)
-    } catch (err) { setError(err.message) }
-    finally { setLoading(false) }
+  const handleSearch = e => {
+    e.preventDefault()
+    setError('')
+    setKeyword(search.trim())
+    setPage(1)
+    if (keyword === search.trim() && page === 1) fetchFiles()
   }
-
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true); setError('')
-    const params = { page, per_page: 20 }
-    const kw = searchRef.current
-    if (kw) params.keyword = kw
-    getRecycleBin(params)
-      .then(data => {
-        if (cancelled) return
-        setFiles(data.items || [])
-        setTotal(data.total || 0)
-        setPages(data.pages || 0)
-      })
-      .catch(err => { if (!cancelled) setError(err.message) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-  }, [page])
-
-  const handleSearch = (e) => { e.preventDefault(); setPage(1) }
 
   const handleRestore = async (file) => {
     try {
       await restoreFile(file.id)
       setSuccess(`"${file.original_filename}" 已恢复`)
       setError('')
-      fetchFiles()
+      if (files.length === 1 && page > 1) setPage(page - 1)
+      else fetchFiles()
     } catch (err) { setError(err.message); setSuccess('') }
   }
 
   const handlePermanentDelete = async (file) => {
-    if (!confirm(`确定永久删除 "${file.original_filename}" 吗？此操作不可撤销。`)) return
+    if (!confirm(`确定永久删除 "${file.original_filename}" 的全部 ${file.version} 个版本吗？此操作不可撤销。`)) return
     try {
       await permanentDeleteFile(file.id)
       setSuccess(`"${file.original_filename}" 已永久删除`)
       setError('')
-      fetchFiles()
+      if (files.length === 1 && page > 1) setPage(page - 1)
+      else fetchFiles()
     } catch (err) { setError(err.message); setSuccess('') }
   }
 
   const handleEmpty = async () => {
-    if (!confirm(`确定清空回收站吗？共 ${total} 个文件将被永久删除，此操作不可撤销。`)) return
+    if (!confirm(`确定清空整个回收站吗？包括未显示的文件及全部历史版本，此操作不可撤销。`)) return
     try {
       const msg = await emptyRecycleBin()
+      setPage(1)
       setSuccess(msg.message || '回收站已清空')
       setError('')
       fetchFiles()
@@ -87,10 +64,10 @@ export default function RecycleBin() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center gap-3 justify-between">
         <div>
           <h1 className="text-xl font-bold text-[var(--color-text)]">回收站</h1>
-          <p className="text-sm text-[var(--color-text-subtle)] mt-1">已删除的文件，可恢复或永久删除</p>
+          <p className="text-sm text-[var(--color-text-subtle)] mt-1">恢复文件会保留全部版本，永久删除将一并移除版本内容</p>
         </div>
         {total > 0 && (
           <button onClick={handleEmpty}
@@ -113,7 +90,7 @@ export default function RecycleBin() {
 
       <div className={card}>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="records-table recycle-table w-full text-sm">
             <thead>
               <tr className="bg-[var(--color-bg)]/50">
                 <th className={th}>文件名</th><th className={th}>类型</th><th className={th}>大小</th>
@@ -124,7 +101,9 @@ export default function RecycleBin() {
               {files.length > 0 ? (
                 files.map(file => (
                 <tr key={file.id} className="border-t border-[var(--color-border)] hover:bg-[var(--color-primary-light)]">
-                  <td className={`${td} text-[var(--color-text)] font-medium`}>{file.original_filename}</td>
+                  <td className={`${td} text-[var(--color-text)] font-medium`}>{file.original_filename}
+                    <p className="hint">{file.scope === 'project' ? `项目 #${file.project_id}` : file.scope === 'private' ? '个人文件' : '公共目录'} · {file.version} 个版本</p>
+                  </td>
                   <td className={`${td} text-[var(--color-text-muted)] text-xs uppercase`}>{file.file_type || '-'}</td>
                   <td className={`${td} text-[var(--color-text-muted)] font-mono text-xs`}>{formatSize(file.file_size)}</td>
                   <td className={`${td} text-[var(--color-text-subtle)] text-xs`}>{file.updated_at ? new Date(file.updated_at).toLocaleString() : '-'}</td>
@@ -140,7 +119,7 @@ export default function RecycleBin() {
                   </td>
                 </tr>
               ))
-) : !loading ? (
+              ) : !loading ? (
                 <tr key="__recycle_empty__"><td colSpan={5} className="px-5 py-12 text-center text-[var(--color-text-subtle)]">
                   <AlertTriangle size={32} className="mx-auto mb-2 opacity-40" />回收站为空
                 </td></tr>

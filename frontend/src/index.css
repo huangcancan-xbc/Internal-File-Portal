@@ -1,123 +1,92 @@
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
+@import "./workspace.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Fira Sans', system-ui, sans-serif;
-  --font-mono: 'Fira Code', ui-monospace, monospace;
+  --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", Consolas, ui-monospace, monospace;
 }
 
-/* ═══════════════════════════════════════════
-   Vibrant Blue Palette (Light)
-   ═══════════════════════════════════════════ */
 :root {
-  --color-bg: #F0F5FF;
-  --color-surface: #FFFFFF;
-  --color-border: #C8D8F0;
-  --color-border-light: #B0C8E8;
-  --color-text: #1E2A4A;
-  --color-text-muted: #4A5A78;
-  --color-text-subtle: #8090A8;
-  --color-primary: #3B82F6;
-  --color-primary-hover: #2563EB;
-  --color-primary-light: #EEF4FF;
-  --color-primary-subtle: #DBE8FF;
-  --color-danger: #C44C4C;
-  --color-danger-light: #FFF0F0;
-  --color-success: #5A9E7A;
-  --color-success-light: #F0F7F2;
-  --color-warning: #E0A030;
-  --color-warning-light: #FFF8EE;
-  --color-cta: #3B82F6;
-  --color-cta-hover: #2563EB;
-
-  --shadow-card: 0 4px 20px rgba(20,60,120,0.08), 0 1px 3px rgba(20,60,120,0.04);
-  --shadow-card-hover: 0 8px 30px rgba(20,60,120,0.12), 0 2px 6px rgba(20,60,120,0.06);
-  --shadow-elevated: 0 12px 40px rgba(20,60,120,0.10);
-  --radius-card: 16px;
-  --radius-input: 12px;
-  --radius-btn: 12px;
+  color-scheme: light;
+  --color-bg: #f6f8fc;
+  --color-surface: #fff;
+  --color-border: #e1e6ef;
+  --color-border-light: #cbd5e1;
+  --color-text: #17233b;
+  --color-text-muted: #475871;
+  --color-text-subtle: #62718a;
+  --color-primary: #305ee7;
+  --color-primary-hover: #224ad0;
+  --color-primary-light: #edf3ff;
+  --color-primary-subtle: #dbe7ff;
+  --color-danger: #bf3748;
+  --color-danger-light: #fff1f3;
+  --color-success: #07795f;
+  --color-success-light: #e4f8f0;
+  --color-warning: #99530b;
+  --color-warning-light: #fff5dd;
+  --color-cta: #305ee7;
+  --color-cta-hover: #224ad0;
+  --shadow-card: 0 2px 5px #243b6410;
+  --shadow-elevated: 0 22px 65px #0b1f4726;
 }
 
-/* ═══════════════════════════════════════════
-   Dark Mode — OLED with bold blue accents
-   ═══════════════════════════════════════════ */
 .dark {
-  --color-bg: #0A0A0A;
-  --color-surface: #141414;
-  --color-border: #2A2A2A;
-  --color-border-light: #383838;
-  --color-text: #F5F0EB;
-  --color-text-muted: #B8A898;
-  --color-text-subtle: #7A6E62;
-  --color-primary: #60A5FA;
-  --color-primary-hover: #93C5FD;
-  --color-primary-light: #0F1A2E;
-  --color-primary-subtle: #172554;
-  --color-danger: #FF5E5E;
-  --color-danger-light: #1E1414;
-  --color-success: #5EFFB1;
-  --color-success-light: #0E1E16;
-  --color-warning: #FFB347;
-  --color-warning-light: #1E180E;
-  --color-cta: #60A5FA;
-  --color-cta-hover: #93C5FD;
-
-  --shadow-card: 0 4px 20px rgba(0,0,0,0.4);
-  --shadow-card-hover: 0 8px 30px rgba(96,165,250,0.08), 0 2px 6px rgba(0,0,0,0.5);
-  --shadow-elevated: 0 12px 40px rgba(0,0,0,0.5);
+  color-scheme: dark;
+  --color-bg: #101622;
+  --color-surface: #192131;
+  --color-border: #303c50;
+  --color-border-light: #45546e;
+  --color-text: #edf2fa;
+  --color-text-muted: #becae0;
+  --color-text-subtle: #9faec7;
+  --color-primary: #93b5ff;
+  --color-primary-hover: #bfd4ff;
+  --color-primary-light: #21355c;
+  --color-primary-subtle: #2f4772;
+  --color-danger: #ff9eac;
+  --color-danger-light: #442631;
+  --color-success: #69d9b8;
+  --color-success-light: #163e36;
+  --color-warning: #ffd28b;
+  --color-warning-light: #47341e;
 }
 
-/* ═══════════════════════════════════════════
-   Base
-   ═══════════════════════════════════════════ */
 body {
   margin: 0;
-  background-color: var(--color-bg);
+  background: var(--color-bg);
   color: var(--color-text);
-  font-family: 'Fira Sans', system-ui, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
-/* ═══════════════════════════════════════════
-   Login Page Background
-   ═══════════════════════════════════════════ */
-.login-bg {
-  background:
-    radial-gradient(ellipse 80% 60% at 20% 80%, var(--color-primary-subtle) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 80% at 80% 20%, var(--color-primary-light) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 50% at 50% 50%, var(--color-warning-light) 0%, transparent 50%),
-    linear-gradient(135deg, var(--color-bg) 0%, #E0F0FF 50%, var(--color-bg) 100%);
-}
+button:not(:disabled), select { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+button, a { transition: color .15s, border-color .15s, background-color .15s; }
+input { accent-color: var(--color-primary); }
+.dark .bg-\[var\(--color-primary\)\].text-white { background-color: var(--color-cta); }
+.dark .bg-\[var\(--color-danger\)\].text-white { background-color: #b53a50; }
 
-/* ═══════════════════════════════════════════
-   Block-based Card System
-   ═══════════════════════════════════════════ */
-[class*="bg-\[var\(--color-surface\)\]"] {
-  border-radius: var(--radius-card) !important;
-  box-shadow: var(--shadow-card) !important;
+/* Capture the final colors so links and buttons change with the expanding circle. */
+.theme-reveal * { transition: none !important; }
+.theme-reveal::view-transition-old(root),
+.theme-reveal::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
-
-/* KPI / Grid cards — bigger impact */
-.grid > .bg-\[var\(--color-surface\)\] {
-  box-shadow: var(--shadow-card) !important;
-  transition: box-shadow 0.35s cubic-bezier(0.25, 0.8, 0.25, 1.2), transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1.2) !important;
+.theme-reveal::view-transition-new(root) {
+  animation: reveal-theme 520ms cubic-bezier(.25, .65, .25, 1) both;
 }
-.grid > .bg-\[var\(--color-surface\)\]:hover {
-  box-shadow: var(--shadow-card-hover) !important;
-  transform: translateY(-3px);
+@keyframes reveal-theme {
+  from { clip-path: circle(0 at var(--theme-origin)); }
+  to { clip-path: circle(var(--theme-radius) at var(--theme-origin)); }
 }
-
-/* Inputs & selects */
-input[type="text"], input[type="password"], input[type="number"],
-input[type="email"], input[type="search"], select, textarea {
-  border-radius: var(--radius-input) !important;
-}
-input:focus, select:focus, textarea:focus {
-  box-shadow: 0 0 0 3px var(--color-primary-subtle) !important;
-  border-color: var(--color-primary) !important;
+@media (prefers-reduced-motion: no-preference) {
+  .theme-toggle svg { transition: transform .24s ease-out; }
+  .theme-toggle:hover svg { transform: rotate(24deg); }
+  .theme-toggle:active svg { transform: scale(.86); }
 }
 
 /* ── Audit datetime-local picker ── */
@@ -180,74 +149,6 @@ input:focus, select:focus, textarea:focus {
 }
 
 
-/* Primary buttons — vibrant */
-button[class*="bg-\[var\(--color-primary\)\]"] {
-  border-radius: var(--radius-btn) !important;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1.2) !important;
-}
-button[class*="bg-\[var\(--color-primary\)\]"]:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-card-hover) !important;
-}
-button[class*="bg-\[var\(--color-primary\)\]"]:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-/* Modals */
-.rounded-2xl.shadow-2xl {
-  border-radius: 20px !important;
-  box-shadow: var(--shadow-elevated) !important;
-}
-
-/* Sidebar active — soft glow */
-nav a[class*="bg-\[var\(--color-primary-light\)\]"] {
-  border-radius: var(--radius-input) !important;
-}
-
-/* Table row hover */
-tr[class*="hover:bg"]:hover {
-  transform: translateX(2px);
-  box-shadow: var(--shadow-card) !important;
-  position: relative;
-  z-index: 1;
-  border-radius: 8px;
-}
-
-/* ═══════════════════════════════════════════
-   Block-based Layout — generous spacing
-   ═══════════════════════════════════════════ */
-.space-y-6 > * + * { margin-top: 1.5rem; }
-main > .space-y-6:first-child { padding-top: 0.5rem; }
-
-h1 { letter-spacing: -0.02em; }
-
-/* ═══════════════════════════════════════════
-   Motion-Driven Animations
-   ═══════════════════════════════════════════ */
-
-/* Page section entrance */
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-main > .space-y-6 > * {
-  animation: fadeUp 0.5s ease-out backwards;
-}
-main > .space-y-6 > *:nth-child(1) { animation-delay: 0.05s; }
-main > .space-y-6 > *:nth-child(2) { animation-delay: 0.10s; }
-main > .space-y-6 > *:nth-child(3) { animation-delay: 0.15s; }
-main > .space-y-6 > *:nth-child(4) { animation-delay: 0.20s; }
-main > .space-y-6 > *:nth-child(5) { animation-delay: 0.25s; }
-
-/* Login card entrance */
-@keyframes loginEnter {
-  from { opacity: 0; transform: translateY(30px) scale(0.96); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
-}
-.login-enter {
-  animation: loginEnter 0.6s cubic-bezier(0.25, 0.8, 0.25, 1.2);
-}
-
 /* Pulse dot for notifications */
 @keyframes pulseDot {
   0%, 100% { transform: scale(1); opacity: 1; }
@@ -292,32 +193,6 @@ main > .space-y-6 > *:nth-child(5) { animation-delay: 0.25s; }
   outline-offset: 2px;
   border-radius: 4px;
   box-shadow: 0 0 0 4px var(--color-primary-subtle);
-}
-
-/* ═══════════════════════════════════════════
-   Theme Scan Line Transition
-   ═══════════════════════════════════════════ */
-.theme-scan-line {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  pointer-events: none;
-  background: linear-gradient(135deg,
-    transparent 0%,
-    transparent 40%,
-    color-mix(in srgb, var(--scan-color, #3B82F6) 25%, transparent) 48%,
-    color-mix(in srgb, var(--scan-color, #3B82F6) 50%, transparent) 50%,
-    color-mix(in srgb, var(--scan-color, #3B82F6) 25%, transparent) 52%,
-    transparent 60%,
-    transparent 100%
-  );
-  background-size: 300% 300%;
-  animation: themeScan 2.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-@keyframes themeScan {
-  0%   { background-position: 100% 100%; }
-  100% { background-position: 0% 0%; }
 }
 
 /* Reduced motion */

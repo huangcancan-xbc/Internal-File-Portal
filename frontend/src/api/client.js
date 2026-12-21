@@ -8,11 +8,12 @@ export async function api(path, options = {}) {
   const { method = 'GET', body, headers: extraHeaders = {}, responseType } = options
   let res = await request(path, method, body, extraHeaders)
 
-  if (res.status === 401 && path !== '/auth/refresh' && getRefreshToken()) {
-    const refreshed = await refreshAccessToken()
+  if (res.status === 401 && path !== '/auth/refresh' && path !== '/auth/login') {
+    const refreshed = getRefreshToken() && await refreshAccessToken()
     if (refreshed) {
       res = await request(path, method, body, extraHeaders)
-    } else {
+    }
+    if (res.status === 401) {
       clearToken()
       localStorage.removeItem('auth')
       window.dispatchEvent(new Event('auth:expired'))
@@ -99,7 +100,7 @@ async function doRefresh() {
 
 // ── Token management ──
 
-export function setToken(token) {
+function setToken(token) {
   if (token) localStorage.setItem('access_token', token)
   else localStorage.removeItem('access_token')
 }
@@ -110,11 +111,7 @@ export function setTokens(accessToken, refreshToken) {
   else localStorage.removeItem('refresh_token')
 }
 
-export function getToken() {
-  return localStorage.getItem('access_token')
-}
-
-export function getRefreshToken() {
+function getRefreshToken() {
   return localStorage.getItem('refresh_token')
 }
 

@@ -32,7 +32,7 @@ class Config:
 
     # File policy
     ALLOWED_EXTENSIONS = {
-        'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pdf', 'txt', 'csv',
+        'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pdf', 'txt', 'csv', 'dwg', 'dxf',
         'md', 'json', 'xml', 'yaml', 'yml', 'log', 'html', 'htm', 'css',
         'jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp', 'ico',
         'zip', 'rar', '7z', 'tar', 'gz', 'bz2',
